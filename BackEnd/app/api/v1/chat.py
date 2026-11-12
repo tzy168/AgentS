@@ -1,4 +1,4 @@
-from fastapi import APIRouter
+from fastapi import APIRouter, Query
 
 from app.schemas.chat import ChatRequest
 from app.schemas.response import ApiResponse
@@ -16,3 +16,11 @@ async def chat(request: ChatRequest) -> ApiResponse:
         # model_dump() 方法将模型实例转换为字典格式
         data=result.model_dump()
     )
+
+@router.get("/chat/simple")
+def get_str_length(
+  message: str = Query(..., min_length=1, max_length=2000, description="用户问题")
+):
+    return {
+        "answer": f"你问的是：{message}"
+    }

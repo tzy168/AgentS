@@ -4,7 +4,9 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.schemas.chat import ChatRequest, ChatResponse
 
 from app.api.v1.health import router as health_router
+from app.api.v1.conversations import router as conversations_router
 from app.api.v1.chat import router as chat_router
+from app.api.v1.models import router as models_router
 
 from app.core.config import settings
 
@@ -18,6 +20,8 @@ app = FastAPI(
 
 app.include_router(health_router, prefix="/api/v1", tags=["Health"])
 app.include_router(chat_router, prefix="/api/v1", tags=["Chat"])
+app.include_router(conversations_router, prefix="/api/v1", tags=["Conversations"])
+app.include_router(models_router, prefix="/api/v1", tags=["Models"])
 
 # 配置 CORS 中间件
 # 作用： 允许指定的域名访问 API
