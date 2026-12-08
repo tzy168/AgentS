@@ -3,6 +3,9 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+# 第 08 章：Schema 允许依赖 core（core 是最底层，不依赖任何业务模块）
+from app.core.config import settings
+
 
 # `str` 是`MessageRole` 的 基类 ，表示这个枚举继承自`str`
 # 还额外让`str(member)` 直接返回`"system"` 而不是`"MessageRole.SYSTEM"`
@@ -63,7 +66,13 @@ class ChatRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     messages: list[ChatMessage] = Field(..., min_length=1, description="对话消息列表")
-    model: str = Field(default="deepseek-chat", description="模型名称")
+    # 第 08 章｜22｜模型默认值不再写死，而是从配置读取。
+    # 【知识点】default_factory：每次创建对象时调用一次，
+    # 用来拿到 settings 里的默认值（写 default="deepseek-chat" 就又变回硬编码了）。
+    # 想换默认模型只需要改 .env，不用改代码。
+    model: str = Field(
+        default_factory=lambda: settings.default_model, description="模型名称"
+    )
     temperature: float = Field(default=0.7, ge=0, le=2, description="模型温度")
     stream: bool = Field(default=False, description="是否流式输出")
     session_id: str | None = Field(default=None, description="会话 ID")
@@ -73,9 +82,11 @@ class ChatRequest(BaseModel):
     @field_validator("model")
     @classmethod
     def validate_model(cls, value: str) -> str:
-        supported_models = ["deepseek-chat", "qwen-plus", "gpt-4o-mini"]
-
-        if value not in supported_models:
+        # 第 08 章｜22｜白名单从配置读取，不再硬编码。
+        # 【知识点】数据校验放 Schema，业务校验放 Service。
+        # 这里属于"格式/取值范围"校验，所以留在 Schema 层。
+        # 后面模型列表可以进一步升级成从数据库或配置中心读取，业务代码不用动。
+        if value not in settings.supported_models:
             raise ValueError(f"不支持的模型：{value}")
 
         return value

@@ -1,150 +1,73 @@
-from fastapi import FastAPI, Query
+"""
+第 08 章｜33｜应用入口 —— 只做三件事
+
+【知识点：main.py 的职责】
+1. 创建 FastAPI 应用
+2. 注册中间件和路由
+3. 暴露 app 对象给 uvicorn 启动
+
+业务代码一律不放这里。
+以前写在 main.py 里的练习接口（/getuser、/search、/chat）已经删除，
+对应的业务接口都在 app/api/v1/ 下面。
+
+【知识点：应用工厂 create_app】
+用函数创建 app，而不是在模块顶层直接写一长串。
+
+好处：
+1. 测试时可以创建不同配置的 app（例如关掉中间件、换测试配置）配合 TestClient
+2. 多进程/多实例启动时，每个进程各自创建，互不影响
+3. 结构清晰，扩展中间件、生命周期事件时都在函数里加
+
+【知识点：启动命令不变】
+    uvicorn app.main:app --reload
+
+因为文件底部仍然有 app = create_app()，
+uvicorn 通过 "app.main:app" 找得到这个对象。
+如果去掉这一行，启动就会报找不到 app。
+"""
+
+from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api.v1.chat import router as chat_router
-from app.api.v1.conversations import router as conversations_router
-from app.api.v1.health import router as health_router
-from app.api.v1.models import router as models_router
-from app.api.v1.rag import router as rag_router
+from app.api.v1.api import api_router
 from app.core.config import settings
-from app.schemas.chat import ChatRequest, ChatResponse
-
-app = FastAPI(
-    title=settings.app_name,
-    description=settings.description,
-    version=settings.app_version,
-)
-
-app.include_router(health_router, prefix="/api/v1", tags=["Health"])
-app.include_router(chat_router, prefix="/api/v1", tags=["Chat"])
-app.include_router(conversations_router, prefix="/api/v1", tags=["Conversations"])
-app.include_router(models_router, prefix="/api/v1", tags=["Models"])
-app.include_router(conversations_router, prefix="/api/v1", tags=["Conversations"])
-app.include_router(rag_router, prefix="/api/v1", tags=["RAG"])
 
 
-# 配置 CORS 中间件
-# 作用： 允许指定的域名访问 API
-app.add_middleware(
-    CORSMiddleware,  # 中间件类
-    # 允许的域名
-    # * 表示允许所有域名
-    allow_origins=settings.cors_origins,  # 允许的域名
-    allow_credentials=True,  # 允许携带凭证
-    # 允许的请求方法
-    # * 表示允许所有方法
-    allow_methods=["*"],  # 允许的请求方法
-    allow_headers=["*"],  # 允许的请求头
-)
+def create_app() -> FastAPI:
+    """应用工厂：创建并配置 FastAPI 应用。"""
+    app = FastAPI(
+        title=settings.app_name,
+        description=settings.description,
+        version=settings.app_version,
+    )
 
-app.include_router(health_router, prefix="/api/v1", tags=["Health"])
+    # 【知识点】中间件在这里统一注册。
+    # CORS：允许前端（Vite 开发服务器）跨域访问 API。
+    # allow_origins 从配置读取，不同环境可以配不同域名。
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=settings.cors_origins,
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
 
+    # 【知识点】只注册一次：v1 的所有路由已经在 app/api/v1/api.py 里聚合好了。
+    # 新增业务模块时改 api.py，不需要动这里。
+    app.include_router(api_router)
 
-@app.get("/")
-async def root():
-    return {
-        "name": settings.app_name,
-        "version": settings.app_version,
-        "description": settings.description,
-    }
-
-
-# 后面项目复杂之后，health 接口还可以检查：
-# 数据库是否连接正常
-# Redis 是否连接正常
-# 向量数据库是否连接正常
-# LLM 服务是否可用
-@app.get("/health")
-async def health_check() -> dict[str, str]:
-    return {"status": "ok"}
-
-
-@app.get("/getuser/{user_id}")
-async def get_user(user_id: int):
-    """
-    http://127.0.0.1:8000/getuser/1
-    Path 参数
-    """
-    users = [{"id": 1, "name": "张三"}, {"id": 2, "name": "李四"}]
-    user = next((u for u in users if u["id"] == user_id), None)
-    if user:
+    # 应用级接口：不属于任何业务模块的接口可以直接写在这里，例如根路径信息。
+    # 业务接口（chat / rag / conversations / agents）一律放 app/api/v1/。
+    @app.get("/")
+    async def root() -> dict[str, str]:
         return {
-            "user": user,
+            "name": settings.app_name,
+            "version": settings.app_version,
+            "description": settings.description,
         }
-    else:
-        return {"status": "No user found"}
+
+    return app
 
 
-@app.get("/search")
-async def search_1(q: str, page: int = 1, page_size: int = 10):
-    """
-    http://127.0.0.1:8000/search?q=agent&page=2&page_size=20
-    如果有默认值代表参数不是必填的
-    """
-    return {"q": q, "page": page, "page_size": page_size}
-
-
-@app.get("/search")
-async def search_2(
-    q: str = Query(..., min_length=1, max_length=50, description="搜索关键词"),
-    page: int = Query(default=1, ge=1, description="页码"),
-    page_size: int = Query(default=10, ge=1, le=100, description="每页数量"),
-):
-    """
-    Query 参数增加校验规则
-    """
-    return {"q": q, "page": page, "page_size": page_size}
-
-
-# response_model 表示响应模型
-# 1. 告诉 Swagger 这个接口返回什么结构
-# 2. 对返回数据进行序列化
-# 3. 过滤不应该返回的字段
-# 4. 企业项目里面推荐明确写 response_model
-# async def chat(request: ChatRequest) -> ChatResponse
-@app.post("/chat", response_model=ChatResponse)
-async def chat(request: ChatRequest):
-    return ChatResponse(answer=f"你问的是：{request.message}", model=request.model)
-
-
-# 路由函数只应该负责：
-# 接收请求
-# 调用业务服务
-# 返回响应
-# chat_with_ai 抽出去放在service里
-# @app.post("/chat_1", response_model=ChatResponse)
-# async def chat(request: ChatRequest) -> ChatResponse:
-#     return await chat_with_ai(request)
-
-
-# 前端请求
-#    ↓
-# FastAPI Router 路由函数 = Controller，Controller / Router 负责接收请求
-#    ↓
-# Service 业务服务 Service 负责业务逻辑
-#    ↓
-# LLM / Database / Redis / RAG / Agent 实现
-
-
-# 第一步：接口跑通
-# 第二步：请求体校验跑通
-# 第三步：Service 跑通
-# 第四步：用假数据模拟返回
-# 第五步：再替换成真实 LLM 调用
-
-
-# uvicorn app.main:app --reload
-# uvicorn
-# = 启动服务器
-
-# app.main
-# = Python 模块路径
-
-# :app
-# = main.py 里面的 app 对象
-
-# --reload
-# = 开发模式，代码变更后自动重启
-
-
-# 企业项目里面，复杂接口尽量使用 Request Model 和 Response Model。
+# uvicorn 需要通过 "app.main:app" 找到这个对象，所以必须保留
+app = create_app()
