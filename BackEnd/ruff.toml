@@ -1,0 +1,24 @@
+# ruff 配置
+#
+# 【为什么需要这个文件】
+# B008 规则禁止"在参数默认值里调用函数"（例如 def f(x=SomeFunc())），
+# 因为默认值只在定义时求值一次，容易写出共享可变对象的坑。
+#
+# 但 FastAPI 的依赖注入恰恰依赖这种写法：
+#
+#     async def chat(current_user: CurrentUser = Depends(get_current_user))
+#     async def chat(x_api_key: str | None = Header(default=None))
+#
+# FastAPI 在运行时解析这些默认值，语义与普通函数默认值不同，
+# 所以把它们加入 B008 的豁免列表，避免全项目都是误报。
+[lint.flake8-bugbear]
+extend-immutable-calls = [
+    "fastapi.Depends",
+    "fastapi.Header",
+    "fastapi.Query",
+    "fastapi.Path",
+    "fastapi.Body",
+    "fastapi.Form",
+    "fastapi.File",
+    "fastapi.Cookie",
+]

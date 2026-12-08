@@ -43,6 +43,7 @@ class ApiTag(str, Enum):
     MODELS = "Models"
     RAG = "RAG"
     AGENTS = "Agents"
+    DEMO = "Demo"
 
 
 # 模型名 -> 厂商 的前缀映射。

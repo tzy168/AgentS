@@ -1,43 +1,43 @@
 """
-第 08 章｜RAGService —— RAG 业务编排
+第 09 章｜RAGService —— 接收注入进来的 db
 
-【知识点：RAG 的分层链路】
-Router -> RAGService（本文件）-> KnowledgeRepository -> 向量数据库
-
-本文件只负责"编排"：
-1. 调用 Repository 召回文档
-2. 拼答案（现在还是假逻辑，后面换成调用 LLM）
-3. 组装响应
-
-真正接 Embedding / 向量库 / Rerank 时，只需要改 KnowledgeRepository，
-这里的流程可以保持不变。
+【知识点】RAG 的三步不变：检索 -> 生成 -> 组装。
+变化的是：db 不再是 Service 自己创建，而是 Router 注入进来。
+后面换成 LLM Provider 依赖时，同样只是在参数里加一个 provider。
 """
 
 import uuid
 
+from app.dependencies.database import MockDBSession
 from app.repositories.knowledge_repository import knowledge_repository
 from app.schemas.chat import SourceDocument, TokenUsage
 from app.schemas.rag import RAGQueryRequest, RAGQueryResponse
 
 
 # RAG 查询服务
-async def query_rag(request: RAGQueryRequest) -> RAGQueryResponse:
-    # 第一步：检索。参数来自请求，检索细节在 Repository 里
+async def query_rag(
+    request: RAGQueryRequest,
+    db: MockDBSession,
+) -> RAGQueryResponse:
+    # 第一步：检索。真实项目里这里由 db / 向量库执行召回
+    db.execute(
+        f"SELECT id, content FROM knowledge_chunks "
+        f"WHERE knowledge_base_id = '{request.knowledge_base_id}' "
+        f"LIMIT {request.top_k}"
+    )
     documents = knowledge_repository.search(
         knowledge_base_id=request.knowledge_base_id,
         top_k=request.top_k,
         metadata_filter=request.metadata_filter,
     )
 
-    # 第二步：生成。真实项目里这里会把 documents 塞进 Prompt 调用 LLM，
-    # 现在先用一段固定文案模拟"根据检索结果生成的回答"。
+    # 第二步：生成。真实项目里这里会把 documents 塞进 Prompt 调用 LLM
     answer = f"根据知识库 {request.knowledge_base_id} 的内容，RAG 是检索增强生成。"
 
     # 第三步：组装统一响应
     return RAGQueryResponse(
         answer=answer,
         knowledge_base_id=request.knowledge_base_id,
-        # 召回的 dict -> SourceDocument，交给 Pydantic 校验
         sources=[SourceDocument(**document) for document in documents],
         usage=TokenUsage(
             prompt_tokens=len(request.question),

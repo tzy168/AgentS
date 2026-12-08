@@ -53,6 +53,12 @@ class Settings(BaseSettings):
     # ---------- 跨域 ----------
     cors_origins: list[str] = ["http://localhost:5173", "http://127.0.0.1:5173"]
 
+    # ---------- 鉴权 ----------
+    # 第 09 章：调用方 API Key。
+    # 【知识点】现在放在 .env 里只是"基础版"，
+    # 真实项目里 API Key 存数据库，支持多租户、过期时间、限流、吊销。
+    api_key: str = "dev-api-key"
+
     # ---------- 模型 ----------
     # default_model：默认模型。改了它不用改代码，只改 .env。
     default_model: str = "deepseek-chat"

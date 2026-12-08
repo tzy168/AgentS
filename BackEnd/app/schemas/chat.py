@@ -116,3 +116,5 @@ class ChatResponse(BaseModel):
         default=None, description="链路追踪 ID，排查问题、日志追踪"
     )
     latency_ms: int | None = Field(default=0, description="接口耗时，单位毫秒")
+    # 第 09 章：当前用户由 Depends 注入，落到响应里便于前端做会话归属和排查。
+    user_id: str | None = Field(default=None, description="发起请求的用户 ID")

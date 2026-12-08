@@ -8,11 +8,20 @@ from app.schemas.chat import (
     SourceDocument,
     TokenUsage,
 )
+from app.schemas.user import CurrentUser
 
 
 # 后面真正接入向量数据库、Embedding、Rerank 的时候，只需要替换 service 逻辑
 # Rag 查询服务
-async def chat_with_ai(request: ChatRequest) -> ChatResponse:
+async def chat_with_ai(
+    request: ChatRequest, current_user: CurrentUser
+) -> ChatResponse:
+    """
+    【第 09 章】新增 current_user 参数：
+    Service 不自己去解析 Header，用户身份由 Router 通过 Depends 注入后传进来。
+
+    这样 Service 层与 HTTP 无关，换成 CLI、定时任务、消息队列调用时也能复用。
+    """
     await asyncio.sleep(0.5)
 
     latest_user_message = get_latest_user_message(request)
@@ -39,6 +48,8 @@ async def chat_with_ai(request: ChatRequest) -> ChatResponse:
     return ChatResponse(
         answer=answer,
         model=request.model,
+        # 【第 09 章】用户来自依赖注入，不再从请求体里自己取
+        user_id=current_user.user_id,
         session_id=request.session_id or f"s_{uuid.uuid4().hex[:8]}",
         message_id=f"m_{uuid.uuid4().hex[:8]}",
         usage=usage,
